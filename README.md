@@ -36,3 +36,24 @@ FlossWare on 2026-11-27 after upstream went dormant (SVN r3935, 2024-06-30).
 See also: [embedded-bootstrap](https://github.com/FlossWare/embedded-bootstrap)
 (the chroot framework this firmware hosts) and
 [sfloess/home-network](https://github.com/sfloess/home-network) (fleet configs).
+
+## Architecture: bases are peers, layers are ours
+
+The fleet's firmware strategy, of which this repo is one component:
+
+```
+┌─ OUR LAYERS ─── Entware + embedded-bootstrap + Debian chroot  (same everywhere)
+├─ BASE ───────── chosen per box:
+│    • FlossWare base (this repo)  → boxes nobody else supports (DNS-320)
+│    • OpenWrt                      → boxes it supports (WNDR3700v4/admin-ap)
+│    • DD-WRT                       → boxes locked to wireless blobs (EA6300, R9000)
+└─ HARDWARE
+```
+
+Bases are peers, not stackable — OpenWrt and this tree are alternatives at
+the same layer, and the choice per box is "who maintains the board support."
+What stacks on ALL of them is the same Entware + bootstrap + chroot contract.
+
+This tree's buildroot already has the per-board structure (`local/<board>/`);
+new boxes we adopt land there. admin-ap is deliberately NOT a target here —
+OpenWrt already is its base (see sfloess/home-network issue #36).
