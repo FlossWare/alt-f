@@ -2,6 +2,11 @@
 # QEMU smoke test for Alt-F firmware images
 # Usage: ./tools/qemu-test.sh [board] — defaults to dns325
 # Requires: qemu-system-arm, the built firmware image
+# NOTE: ZIMAGE must be built with local/qemu/linux-4.14.268.config
+# (vexpress enabled) - the production kirkwood zImage has no vexpress
+# support and cannot boot under QEMU. Pass ZIMAGE=/path/to/qemu-zImage
+# ROOTFS defaults to the built sqall initramfs, passed as -initrd
+# (on real hardware U-Boot loads it from flash).
 # Exits 0 if boot markers found, 1 otherwise
 
 set -u
@@ -30,6 +35,7 @@ echo "Log: $LOG"
 timeout $TIMEOUT qemu-system-arm \
     -M vexpress-a9 \
     -kernel "$ZIMAGE" \
+    -initrd "$ROOTFS" \
     -append "console=ttyAMA0 rdinit=/init panic=10" \
     -nographic -no-reboot \
     -net nic -net user,hostfwd=tcp::2222-:22 \
