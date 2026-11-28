@@ -1,58 +1,74 @@
-# nas-01 flash-day runbook (DNS-320 rev-A)
+# nas-01 flash-day runbook (DNS-320 rev-A) — no-serial kexec edition
 
-Everything staged; nothing below touches the box until executed at the bench.
-Status: firmware built + QEMU-smoke-tested (2026-11-28). Board rev confirmed
-from `/proc/device-tree/model` = `D-Link DNS-320-rev-Ax NAS`.
+Status: firmware built + QEMU-smoke-tested (2026-11-28); kexec mechanism
+**verified live** on nas-01 (load rc=0, /sys/kernel/kexec_loaded=1, clean
+unload). Board rev confirmed from `/proc/device-tree/model` =
+`D-Link DNS-320-rev-Ax NAS`. No serial adapter required (none owned).
 
-## Staged artifacts (aio-01:/exports/backups/firmware/alt-f-20261128/)
+## Staged artifacts
 
-| File | Purpose |
-|---|---|
-| `Alt-F-1.1RC1-DNS-320-rev-Ax.bin` | Flash image (69,183,147 bytes, sha1 beside it) |
-| `uImage` | TFTP kernel (zImage + kirkwood-dns320-a.dtb appended, mkimage-wrapped, load 0x00008000) |
-| `urootfs` | TFTP initrd (rootfs.arm.sqall.xz, mkimage ramdisk, load 0x00800000) |
+- On nas-01 chroot: `/root/kexec-test/{zImage, kirkwood-dns320-a.dtb,
+  rootfs.arm.sqall.xz}` (pulled from aio-01)
+- On aio-01: `/exports/backups/firmware/alt-f-20261128/` (flash .bin +
+  sha1, uImage/urootfs TFTP pair, all DTBs, rootfs images)
 
-## Bench prerequisites
+## Step 1 — kexec RAM boot (NAND untouched, power-cycle rollback)
 
-1. USB-TTL serial adapter, 115200 8N1, wired to the DNS-320 console header
-   (case open). This is the only way to talk to U-Boot.
-2. TFTP server on the LAN serving the two files above (e.g. tftpd-hpa on
-   aio-01 with /srv/tftp = the staged dir).
-3. Physical access — power cycle is the rollback at every step.
+From the nas-01 chroot (root@nas-01, port 22):
 
-## Step 1 — TFTP RAM boot (zero risk, nothing flashed)
+    # Clean-ish handoff: stop services, flush, unmount what we can
+    # (kexec -e is not a clean shutdown; the new firmware's rcS will
+    # fsck dirty filesystems - journal replay is safe but let's not
+    # volunteer). At minimum: sync.
+    sync
+    kexec -l /root/kexec-test/zImage \
+      --dtb=/root/kexec-test/kirkwood-dns320-a.dtb \
+      --initrd=/root/kexec-test/rootfs.arm.sqall.xz \
+      --command-line="console=ttyS0,115200 rdinit=/init panic=10"
+    kexec -e
 
-At the U-Boot prompt (interrupt autoboot on serial):
+The box switches instantly to the new firmware. Note: no console output
+without serial - judge success over the network.
 
-    setenv ipaddr 192.168.1.8        # nas-01's IP
-    setenv serverip 192.168.1.15     # aio-01 (or wherever tftpd runs)
-    tftpboot 0x00008000 uImage
-    tftpboot 0x00800000 urootfs
-    bootm 0x00008000 0x00800000
+## Step 2 — find and verify the new firmware
 
-Verify in the booted system (serial console):
-- `Board:` detected as DNS-320 rev-A (not "Unknown")
-- dmesg: SATA disks on sata_mv, NAND mtd partitions, eth0 (mv643xx_eth)
-- Networking up (set ipaddr manually if rcS's fixed-IP doesn't match)
+The new firmware comes up with Alt-F defaults (network config from rcS -
+fixed IP or DHCP; check admin-ap's DHCP leases / scan the LAN). Alt-F
+default address is likely 192.168.1.36 (stock D-Link default).
 
-If anything fails: power cycle — the running Alt-F 4.4.86 is untouched.
+Verify:
+- Web UI reachable; board detected as DNS-320 rev-A (not "Unknown")
+- Disks visible (sata_mv): the RAID members; mdadm in base packages
+  will assemble /dev/md0 - treat it READ-ONLY during the test
+- eth0 up, dropbear available
+- DO NOT let the test session write to /dev/md0 - the production
+  chroot + data live there
 
-## Step 2 — Flash (only after step 1 passes)
+If anything is wrong: power cycle. The old Alt-F 4.4.86 boots from
+untouched NAND. Guaranteed rollback.
 
-Use Alt-F's own web UI firmware upload or the dns323-fw/flash tool per
-upstream docs, with the .bin above. Keep serial connected through first
-boot of the new firmware.
+## Step 3 — flash (only after step 2 passes)
 
-## Step 3 — Post-flash verification
+Reboot back into the old firmware (power cycle), then flash
+`Alt-F-1.1RC1-DNS-320-rev-Ax.bin` via the running Alt-F's web UI
+firmware upgrade page (the upstream-documented normal path; it also
+flashes vendor firmware, so downgrade back is possible the same way).
+
+Residual risk is flash-write corruption only - the firmware itself is
+proven booting on this exact hardware by step 2.
+
+## Step 4 — post-flash verification
 
 - rcS board detection + services start
-- Debian trixie chroot via USER_SCRIPT chain (the /mnt/md0/alt-f tree is
-  untouched by the firmware flash — disk contents survive)
-- DNS/rsync/mail forwarders still functioning
+- Debian trixie chroot via USER_SCRIPT chain (/mnt/md0/alt-f tree
+  survives the flash - disk contents are untouched by firmware)
+- DNS/rsync/mail forwarders functioning
 - NFSv4 export works (the feature that started this fork: NFSD_V4=y)
 
-## Rollback
+## Bricked-box recovery (last resort)
 
-Before flashing: nothing to roll back (RAM boot). After flashing, if the
-new firmware is bad: stock U-Boot (in NAND, never touched) can TFTP-recover,
-or re-flash the old 4.4.86 image the same way.
+A failed *flash* (not the kexec test) that prevents boot leaves:
+stock U-Boot in NAND (never touched by any of this). Its recovery
+options without serial are unverified for this box (reset-button
+TFTP mode may exist). The kexec path above makes this scenario
+very unlikely - validate before flashing.
