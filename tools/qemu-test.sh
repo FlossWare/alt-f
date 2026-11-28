@@ -32,9 +32,16 @@ echo "Testing: $ZIMAGE"
 echo "Log: $LOG"
 
 # Boot in QEMU, capture serial output, look for boot markers
+# The kernel is built with CONFIG_ARM_APPENDED_DTB=y (matching the
+# production mkfw flow), so it IGNORES the bootloader-provided DTB -
+# append a vexpress DTB to the zImage or the kernel dies silently.
+DTB="${DTB:-$(dirname "$ZIMAGE")/vexpress-v2p-ca9.dtb}"
+ZIMAGE_DTB="$ZIMAGE-dtb"
+cat "$ZIMAGE" "$DTB" > "$ZIMAGE_DTB" 2>/dev/null || { echo "ERROR: no DTB at $DTB (build with: make dtbs)"; exit 2; }
+
 timeout $TIMEOUT qemu-system-arm \
     -M vexpress-a9 \
-    -kernel "$ZIMAGE" \
+    -kernel "$ZIMAGE_DTB" \
     -initrd "$ROOTFS" \
     -append "console=ttyAMA0 rdinit=/init panic=10" \
     -nographic -no-reboot \
