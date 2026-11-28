@@ -77,7 +77,7 @@ PERL_HOST_MAKE = $(MAKE1)
 $(eval $(call AUTOTARGETS_HOST,package,perl))
 
 $(PERL_HOST_CONFIGURE):
-	( cd $(PERL_HOST_DIR); ./configure.gnu --prefix=$(HOST_DIR)/usr )
+	( cd $(PERL_HOST_DIR); ./configure.gnu --prefix=$(HOST_DIR)/usr -Accflags="-pipe -fstack-protector -fno-strict-aliasing -fcommon -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64" )
 	touch $@
 
 # build perl module: name, version, pkg, site
