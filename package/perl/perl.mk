@@ -72,6 +72,7 @@ $(PERL_DIR)/.stamp_installed: $(PERL_DIR)/.stamp_build
 
 PERL_HOST_INSTALL_OPT = install.perl
 PERL_HOST_DEPENDENCIES = expat-host
+PERL_HOST_MAKE = $(MAKE1)
 
 $(eval $(call AUTOTARGETS_HOST,package,perl))
 
