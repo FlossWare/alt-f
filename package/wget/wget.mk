@@ -27,6 +27,8 @@ endif
 
 $(eval $(call AUTOTARGETS,package,wget))
 
-$(WGET_HOOK_POST_INSTALL): $(PCRE2_TARGET_INSTALL_TARGET)
+# pcre2 dep dropped 2026-11-28: wget is built --disable-pcre --disable-pcre2;
+# the hook forced pcre2 install without its download chain ever running
+$(WGET_HOOK_POST_INSTALL):
 	rm $(TARGET_DIR)/etc/wgetrc
 	touch $@
